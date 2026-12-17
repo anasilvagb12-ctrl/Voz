@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Retorno de Voz</title>
+<meta name="claude:search" content="Aplicativo de retorno de voz em tempo real para fone de ouvido. Você fala e se escuta ao vivo, com autotune, equalizador, compressor e reverb para deixar a voz mais bonita. Parecido com apps de monitoramento de estúdio e karaokê.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--tx:#1c1b1a;--mu:#6b6862;--ac:#7c3aed;--ln:#e3e0da;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141316;--card:#201f24;--tx:#f1eff4;--mu:#a09cab;--ac:#a78bfa;--ln:#34323b}}
+:root[data-theme="dark"]{--bg:#141316;--card:#201f24;--tx:#f1eff4;--mu:#a09cab;--ac:#a78bfa;--ln:#34323b}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px;max-width:520px;margin-inline:auto}
+h1{font-size:22px;margin:4px 0 2px}.sub{color:var(--mu);font-size:14px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:14px;margin-bottom:12px}
+.card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);margin:0 0 10px}
+button{font:inherit;border:1px solid var(--ln);background:var(--card);color:var(--tx);border-radius:12px;padding:10px 14px}
+#go{width:100%;background:var(--ac);color:#fff;border:0;font-size:18px;font-weight:600;padding:16px}
+#go.on{background:#dc2626}
+.row{display:flex;align-items:center;gap:10px;margin:10px 0}.row label{flex:0 0 112px;font-size:14px}
+input[type=range]{flex:1;accent-color:var(--ac);min-width:0}
+select{font:inherit;background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:8px;flex:1}
+.pre{display:flex;gap:8px;flex-wrap:wrap}.pre button{flex:1;min-width:70px}
+.meter{height:10px;background:var(--ln);border-radius:6px;overflow:hidden;margin-top:12px}#lv{height:100%;width:0;background:var(--ac);transition:width .05s}
+.warn{font-size:13px;color:var(--mu);margin:8px 2px}.msg{font-size:13px;color:#b45309;margin:6px 2px}
+.sw{display:flex;align-items:center;gap:8px;font-size:15px}.sw input{width:20px;height:20px;accent-color:var(--ac)}
+</style>
+</head>
+<body>
+<h1>Retorno de Voz</h1>
+<p class="sub">Escute a própria voz ao vivo, com autotune e efeitos.</p>
+<button id="go">Ligar microfone</button>
+<p class="warn">Use fone <b>com fio</b>. Bluetooth adiciona atraso, e sem fone dá microfonia (apito). Latência estimada: <b id="lat">--</b></p>
+<p class="msg" id="msg"></p>
+<div class="meter"><div id="lv"></div></div>
+<div style="height:12px"></div>
+
+<div class="card"><h2>Estilos prontos</h2>
+<div class="pre"><button data-p="nat">Natural</button><button data-p="can">Cantor</button><button data-p="rad">Rádio</button><button data-p="rob">Robô</button></div></div>
+
+<div class="card"><h2>Retorno</h2>
+<div class="row"><label>Volume</label><input type="range" id="vol" min="0" max="150" value="100"></div>
+<div class="row"><label>Reverb</label><input type="range" id="rev" min="0" max="100" value="20"></div></div>
+
+<div class="card"><h2>Voz mais bonita</h2>
+<div class="row"><label>Calor (graves)</label><input type="range" id="warm" min="-6" max="9" value="2"></div>
+<div class="row"><label>Presença</label><input type="range" id="pres" min="-6" max="9" value="3"></div>
+<div class="row"><label>Brilho</label><input type="range" id="air" min="-6" max="9" value="2"></div>
+<label class="sw"><input type="checkbox" id="cmp" checked> Compressor (voz mais firme e uniforme)</label></div>
+
+<div class="card"><h2>Autotune</h2>
+<label class="sw"><input type="checkbox" id="at"> Ligar autotune</label>
+<div class="row"><label>Tom</label><select id="key"><option value="0">C (Dó)</option><option value="1">C#</option><option value="2">D (Ré)</option><option value="3">D#</option><option value="4">E (Mi)</option><option value="5">F (Fá)</option><option value="6">F#</option><option value="7">G (Sol)</option><option value="8">G#</option><option value="9">A (Lá)</option><option value="10">A#</option><option value="11">B (Si)</option></select></div>
+<div class="row"><label>Escala</label><select id="sc"><option value="maj">Maior</option><option value="min">Menor</option><option value="chr">Cromática</option></select></div>
+<div class="row"><label>Intensidade</label><input type="range" id="amt" min="0" max="100" value="100"></div>
+<div class="row"><label>Velocidade</label><input type="range" id="spd" min="5" max="100" value="35"></div>
+<p class="warn">Velocidade alta dá o efeito robótico. Baixa deixa mais natural.</p></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const WK=`class AT extends AudioWorkletProcessor{
+constructor(){super();this.N=1024;this.buf=new Float32Array(this.N);this.w=0;this.cnt=0;this.ratio=1;this.target=1;this.on=false;this.key=0;this.amt=1;this.spd=.35;
+this.mask=[1,0,1,0,1,1,0,1,0,1,0,1];this.W=1024;this.dl=new Float32Array(8192);this.dw=0;this.p=0;
+this.port.onmessage=e=>Object.assign(this,e.data)}
+detect(){const N=this.N,x=new Float32Array(N);for(let i=0;i<N;i++)x[i]=this.buf[(this.w+i)%N];
+let e=0;for(let i=0;i<N;i++)e+=x[i]*x[i];if(Math.sqrt(e/N)<.01){this.target=1;return}
+const sr=sampleRate,lo=Math.floor(sr/800),hi=Math.floor(sr/70);let best=0,bl=0;
+for(let l=lo;l<=hi;l++){let s=0,a=0,b=0;for(let i=0;i<N-hi;i+=2){s+=x[i]*x[i+l];a+=x[i]*x[i];b+=x[i+l]*x[i+l]}
+const r=s/Math.sqrt(a*b+1e-9);if(r>best){best=r;bl=l}}
+if(best<.6||!bl){this.target=1;return}
+const f=sr/bl,m=69+12*Math.log2(f/440);let pc=Math.round(m),bd=99,sn=pc;
+for(let n=-3;n<=3;n++){const c=Math.round(m)+n,k=(((c-this.key)%12)+12)%12;if(this.mask[k]&&Math.abs(c-m)<bd){bd=Math.abs(c-m);sn=c}}
+const tm=m+(sn-m)*this.amt;this.target=Math.pow(2,(tm-m)/12)}
+process(I,O){const i=I[0][0],o=O[0][0];if(!i)return true;
+for(let n=0;n<i.length;n++){this.buf[this.w]=i[n];this.w=(this.w+1)%this.N;
+if(++this.cnt>=512){this.cnt=0;if(this.on){this.detect();this.ratio+=(this.target-this.ratio)*this.spd}}
+if(!this.on){o[n]=i[n];continue}
+const L=this.dl.length;this.dl[this.dw]=i[n];
+const p1=this.p,p2=(this.p+.5)%1;
+const rd=(p)=>{const d=p*this.W+1;let q=this.dw-d;if(q<0)q+=L;const a=Math.floor(q),f=q-a;return this.dl[a%L]*(1-f)+this.dl[(a+1)%L]*f};
+const g1=1-Math.abs(2*p1-1),g2=1-Math.abs(2*p2-1);
+o[n]=rd(p1)*g1+rd(p2)*g2;
+this.p+=(1-this.ratio)/this.W;if(this.p>=1)this.p-=1;if(this.p<0)this.p+=1;
+this.dw=(this.dw+1)%L}
+return true}}registerProcessor('at',AT);`;
+let ctx,stream,node={},on=false;
+const SC={maj:[1,0,1,0,1,1,0,1,0,1,0,1],min:[1,0,1,1,0,1,0,1,1,0,1,0],chr:[1,1,1,1,1,1,1,1,1,1,1,1]};
+function apply(){
+ if(!ctx)return;const t=ctx.currentTime;
+ node.master.gain.setTargetAtTime($('vol').value/100,t,.02);
+ node.wet.gain.setTargetAtTime($('rev').value/100*1.2,t,.02);
+ node.low.gain.value=+$('warm').value;node.pres.gain.value=+$('pres').value;node.air.gain.value=+$('air').value;
+ node.comp.ratio.value=$('cmp').checked?4:1;node.comp.threshold.value=$('cmp').checked?-26:0;
+ if(node.at)node.at.port.postMessage({on:$('at').checked,key:+$('key').value,mask:SC[$('sc').value],amt:$('amt').value/100,spd:$('spd').value/100});
+}
+document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',apply));
+document.querySelectorAll('select').forEach(e=>e.addEventListener('change',apply));
+const PR={nat:{vol:100,rev:10,warm:0,pres:1,air:0,cmp:1,at:0},can:{vol:100,rev:35,warm:3,pres:4,air:4,cmp:1,at:1,amt:60,spd:35,sc:'chr'},rad:{vol:110,rev:5,warm:6,pres:5,air:1,cmp:1,at:0},rob:{vol:100,rev:15,warm:1,pres:2,air:2,cmp:1,at:1,amt:100,spd:100,sc:'chr'}};
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const p=PR[b.dataset.p];for(const k in p){const el=$(k);if(el.type==='checkbox')el.checked=!!p[k];else el.value=p[k]}apply()});
+function impulse(c){const l=c.sampleRate*1.6,b=c.createBuffer(2,l,c.sampleRate);for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);for(let i=0;i<l;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/l,3)}return b}
+async function start(){
+ try{
+  ctx=new AudioContext({latencyHint:0});
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1,latency:0}});
+ }catch(e){$('msg').textContent='Não consegui acessar o microfone. Permita o acesso e tente de novo.';return}
+ const c=ctx;node.src=c.createMediaStreamSource(stream);let last=node.src;
+ try{const u=URL.createObjectURL(new Blob([WK],{type:'application/javascript'}));await c.audioWorklet.addModule(u);
+  node.at=new AudioWorkletNode(c,'at',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});last.connect(node.at);last=node.at}
+ catch(e){node.at=null;$('msg').textContent='O autotune não funciona neste navegador. O resto continua normal.'}
+ const hp=c.createBiquadFilter();hp.type='highpass';hp.frequency.value=90;
+ node.low=c.createBiquadFilter();node.low.type='lowshelf';node.low.frequency.value=200;
+ node.pres=c.createBiquadFilter();node.pres.type='peaking';node.pres.frequency.value=3500;node.pres.Q.value=1;
+ node.air=c.createBiquadFilter();node.air.type='highshelf';node.air.frequency.value=9000;
+ node.comp=c.createDynamicsCompressor();node.comp.attack.value=.005;node.comp.release.value=.15;
+ const dry=c.createGain(),conv=c.createConvolver();conv.buffer=impulse(c);
+ node.wet=c.createGain();node.master=c.createGain();node.an=c.createAnalyser();node.an.fftSize=256;
+ last.connect(hp);hp.connect(node.low);node.low.connect(node.pres);node.pres.connect(node.air);node.air.connect(node.comp);
+ node.comp.connect(dry);dry.connect(node.master);node.comp.connect(conv);conv.connect(node.wet);node.wet.connect(node.master);
+ node.master.connect(node.an);node.an.connect(c.destination);
+ apply();on=true;$('go').textContent='Desligar';$('go').classList.add('on');tick();
+}
+function stop(){stream.getTracks().forEach(t=>t.stop());ctx.close();ctx=null;node={};on=false;$('go').textContent='Ligar microfone';$('go').classList.remove('on');$('lv').style.width='0';$('lat').textContent='--'}
+$('go').onclick=()=>on?stop():start();
+function tick(){if(!on)return;const d=new Uint8Array(node.an.fftSize);node.an.getByteTimeDomainData(d);let m=0;for(const v of d)m=Math.max(m,Math.abs(v-128));
+ $('lv').style.width=Math.min(100,m/128*140)+'%';
+ const ms=((ctx.baseLatency||0)+(ctx.outputLatency||0))*1000;$('lat').textContent=ms?ms.toFixed(0)+' ms (saída)':'indisponível';
+ requestAnimationFrame(tick)}
+</script>
+</body>
+</html>
